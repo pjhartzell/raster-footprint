@@ -10,14 +10,19 @@ from shapely.geometry.multipolygon import MultiPolygon
 from shapely.geometry.polygon import Polygon, orient
 
 
+def _combine_masks(masks: npt.NDArray[Any]) -> npt.NDArray[np.uint8]:
+    """A pixel is valid if any band is valid, regardless of the band count."""
+    return np.any(masks, axis=0).astype(np.uint8) * 255
+
+
 def create_mask(
     data_array: npt.NDArray[Any], *, nodata: Optional[Union[int, float]] = None
 ) -> npt.NDArray[np.uint8]:
     """Produces a mask of valid data locations in a NumPy array.
 
-    Locations in ``data_array`` matching the given ``nodata`` value are set to
-    0; all other array locations are set to 255. If ``nodata`` is not provided,
-    all array locations are set to 255.
+    Locations where all bands match the given ``nodata`` value are set to 0.
+    All other locations are set to 255. If ``nodata`` is not provided, all
+    locations are set to 255.
 
     Args:
         data_array (numpy.NDArray[Any]): A NumPy 2D or 3D array of raster data.
@@ -28,20 +33,15 @@ def create_mask(
         numpy.NDArray[numpy.uint8]: A 2D NumPy array containing 0s and 255s for
         nodata/data pixels.
     """
+    if nodata is None:
+        return np.full(data_array.shape[-2:], fill_value=255, dtype=np.uint8)
     if data_array.ndim == 2:
         data_array = data_array[np.newaxis, :]
-    array_shape = data_array.shape
-    if nodata is not None:
-        mask: npt.NDArray[np.uint8] = np.full(array_shape, fill_value=0, dtype=np.uint8)
-        if np.isnan(nodata):
-            mask[~np.isnan(data_array)] = 1
-        else:
-            mask[data_array != nodata] = 1
-        mask = np.sum(mask, axis=0, dtype=np.uint8)  # type: ignore[assignment]
-        mask[mask > 0] = 255
+    if np.isnan(nodata):
+        valid = ~np.isnan(data_array)
     else:
-        mask = np.full(array_shape[-2:], fill_value=255, dtype=np.uint8)
-    return mask
+        valid = data_array != nodata
+    return _combine_masks(valid)
 
 
 def get_mask_geometry(

@@ -88,6 +88,18 @@ def test_create_mask_3d_array() -> None:
     assert np.array_equal(mask, expected)
 
 
+@pytest.mark.parametrize("nodata", [0.0, np.nan])
+def test_create_mask_many_bands(nodata: float) -> None:
+    counts = [0, 1, 255, 256, 257, 512]
+    data = np.full((512, 1, len(counts)), nodata, dtype=np.float32)
+    for column, count in enumerate(counts):
+        data[:count, 0, column] = 1
+
+    mask = create_mask(data, nodata=nodata)
+    assert mask.dtype == np.uint8
+    np.testing.assert_array_equal(mask, [[0, 255, 255, 255, 255, 255]])
+
+
 def test_geometry_concave_shell(concave_shell: npt.NDArray[np.uint8]) -> None:
     geometry = get_mask_geometry(concave_shell, transform=TRANSFORM)
     expected = read_geojson("concave-shell")
