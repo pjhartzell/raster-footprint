@@ -16,7 +16,7 @@ from numpy import typing as npt
 from raster_footprint.footprint import footprint_from_data, footprint_from_href
 from rasterio import Affine
 from rasterio.crs import CRS
-from shapely.geometry import shape
+from shapely.geometry import box, shape
 
 from .conftest import TEST_DATA_DIRECTORY, check_winding, read_geojson
 
@@ -52,6 +52,42 @@ def test_no_footprint() -> None:
     crs = "EPSG:4326"
     transform = Affine(1, 0, 0, 0, -1, 0)
     assert footprint_from_data(data_array, transform, crs, nodata=0) is None
+
+
+def test_footprint_from_data_many_bands() -> None:
+    data = np.ones((256, 2, 2), dtype=np.uint8)
+    transform = Affine(1, 0, 10, 0, -1, 20)
+    footprint = footprint_from_data(data, transform, CRS.from_epsg(4326), nodata=0)
+    assert footprint is not None
+    assert shape(footprint).equals(box(10, 18, 12, 20))
+
+
+@pytest.mark.parametrize("override_nodata", [False, True])
+def test_footprint_from_many_selected_bands(
+    tmp_path: Path, override_nodata: bool
+) -> None:
+    path = tmp_path / "many_bands.tif"
+    data = np.zeros((257, 1, 3), dtype=np.uint8)
+    data[:256, 0, 0] = 1  # All selected bands are valid.
+    data[0, 0, 1] = 1  # One selected band is valid.
+    data[256, 0, 2] = 1  # Only the excluded band is valid.
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        count=257,
+        width=3,
+        height=1,
+        dtype="uint8",
+        crs="EPSG:4326",
+        transform=Affine(1, 0, 10, 0, -1, 20),
+        nodata=255 if override_nodata else 0,
+    ) as dst:
+        dst.write(data)
+
+    footprint = footprint_from_href(str(path), bands=list(range(1, 257)), nodata=0)
+    assert footprint is not None
+    assert shape(footprint).equals(box(10, 19, 12, 20))
 
 
 def test_modis(modis_href_data_crs_transform: HrefDataCrsTransform) -> None:

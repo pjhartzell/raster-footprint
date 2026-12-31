@@ -10,7 +10,7 @@ from shapely.geometry import mapping
 
 from .constants import DEFAULT_PRECISION
 from .densify import densify_geometry
-from .mask import create_mask, get_mask_geometry
+from .mask import _combine_masks, create_mask, get_mask_geometry
 from .reproject import reproject_geometry
 from .simplify import simplify_geometry
 
@@ -312,9 +312,7 @@ def footprint_from_rasterio_reader(
         elif len(bands) == 1:
             mask = reader.read_masks(bands)
         else:
-            mask = reader.read_masks(bands)
-            mask = np.sum(mask, axis=0, dtype=np.uint8)  # type: ignore[assignment]
-            mask[mask > 0] = 255
+            mask = _combine_masks(reader.read_masks(bands))
     else:
         if not bands:
             bands = reader.indexes
